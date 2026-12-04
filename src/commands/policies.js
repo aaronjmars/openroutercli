@@ -11,7 +11,9 @@ import { outln, printResult, table } from "../output.js";
 export const POLICIES_HELP = `Usage: openrouter guardrails policies <subcommand> [options]
 
 Typed guardrail policies (requires a management key). Each policy has one type:
-budget, model-availability or moderation. Workspace policies need --workspace;
+budget, model-availability, moderation or capacity (per-minute token or request
+rate limits; needs an organization-scoped management key, workspace only).
+Workspace policies need --workspace;
 --account works on workspace-wide (account) policies instead. The legacy
 \`guardrails\` commands keep working: default policies map to them.
 
@@ -33,15 +35,21 @@ Subcommands:
                                           the subject out of the workspace default; assign
                                           the default policy id again to undo that
 
-Types (--type): budget | model-availability | moderation (assignment also takes rate-limit)
+Types (--type): budget | model-availability | moderation | capacity
+                (assignment also takes rate-limit, the same type as capacity)
 
 Config (--config) is the policy's config object, for example:
   budget              {"limit_usd":10,"reset_interval":"daily","include_byok_in_budgets":false}
   model-availability  {"allowed_providers":["anthropic"],"enforce_zdr":true}
   moderation          {"content_filter_builtins":[{"slug":"email","action":"redact"}]}
+  capacity            {"bucket_by":["member","model"],"limits":[{"unit":"tokens","limit":100000,"models":"all"}]}
+                      (bucket_by must include member or api_key and end with model;
+                      limits are per minute, models = "all" or a list of exact slugs)
 
 create / update options:
   --default                 is_workspace_default (with --account: is_default)
+  --move-existing           With --default on create: move the replaced default's explicit
+                            member and key assignments onto the new policy
   --members <csv>           member_ids
   --keys <csv>              api_key_hashes
   --opt-out-members <csv>   opted_out_member_ids
@@ -55,6 +63,7 @@ const TYPES = {
   budget: "budget",
   "model-availability": "model_availability",
   moderation: "moderation",
+  capacity: "rate_limit",
 };
 const ASSIGNMENT_TYPES = { ...TYPES, "rate-limit": "rate_limit" };
 
@@ -66,6 +75,7 @@ const OPTIONS = {
   name: { type: "string" },
   config: { type: "string" },
   default: { type: "boolean" },
+  "move-existing": { type: "boolean" },
   members: { type: "string" },
   keys: { type: "string" },
   "opt-out-members": { type: "string" },
@@ -92,8 +102,8 @@ function policyType(values, types = TYPES) {
   return slug;
 }
 
-// URL segment for a policy type: model_availability -> model-availability
-const segment = (slug) => slug.replace(/_/g, "-");
+// URL segment for a policy type: model_availability -> model-availability, rate_limit -> capacity
+const segment = (slug) => (slug === "rate_limit" ? "capacity" : slug.replace(/_/g, "-"));
 
 function workspaceId(values) {
   if (!values.workspace) throw new Error("--workspace <uuid> required");
@@ -125,6 +135,12 @@ async function buildBody(values, { name, includeType }) {
     body.workspace_id = workspaceId(values);
     if (values.default) body.is_workspace_default = true;
   }
+  if (values["move-existing"]) {
+    if (!includeType || values.account || !values.default) {
+      throw new Error("--move-existing works only on create of a workspace default (--default)");
+    }
+    body.move_existing_assignments = true;
+  }
   const lists = [
     ["member_ids", "members"],
     ["api_key_hashes", "keys"],
@@ -142,7 +158,12 @@ async function buildBody(values, { name, includeType }) {
 }
 
 function basePath(values) {
-  if (values.account) return "/guardrails/policies/account";
+  if (values.account) {
+    if (values.type && policyType(values) === "rate_limit") {
+      throw new Error("Capacity policies are workspace only: use --workspace <uuid>");
+    }
+    return "/guardrails/policies/account";
+  }
   return `/guardrails/policies/${segment(policyType(values))}`;
 }
 

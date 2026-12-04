@@ -204,11 +204,12 @@ openrouter responses "..." -m openai/gpt-5-mini --context-management '[{"type":"
 openrouter batches create --endpoint chat -m openai/gpt-4o-mini --file reqs.jsonl --callback-url https://example.com/webhook   # {custom_id, body} per line
 openrouter batches wait <id> && openrouter batches results <id> -o out.jsonl   # pages through GET /batches/{id}/results
 openrouter batches create --endpoint chat -m google/gemini-3.8-flash --input gs://bucket/reqs.jsonl   # input already in your storage (gs:// or bq://), allowlisted Vertex BYOK only
-openrouter batches cancel <id>   # stop a running batch; 403 = cancel not enabled for the org, 409 = already ended, 404 = route dropped upstream (Nov 2026)
+openrouter batches cancel <id>   # stop a running batch; 403 = cancel not enabled for the org, 409 = already ended, 404 = wrong id
 
 # Embeddings (text or images), rerank
 openrouter embed -m openai/text-embedding-3-small "hello" "world"
 openrouter embed -m <multimodal-embed-model> "a cat" --image ./cat.png
+openrouter rerank models                                            # list rerank models + prices
 openrouter rerank -m cohere/rerank-v3.5 --query "italian food" -d pizza -d sushi -d pasta
 
 # Text to speech (mp3 by default, pcm for HeyGen Voice + Gemini TTS which only return pcm): tone, multi-speaker, voice cloning
@@ -219,6 +220,7 @@ openrouter speech "Hi" -m <cloning-model> --ref ./sample.wav --ref-text "words i
 openrouter speech "Hello" -m elevenlabs/eleven-v4 --voice <voice> --delivery url --json   # signed download url, valid up to 24h
 
 # Speech to text: file or URL, speaker labels, key terms, word timestamps
+openrouter transcribe models [author/slug]                          # STT models: formats, timestamps, diarize
 openrouter transcribe ./clip.wav -m openai/gpt-4o-transcribe        # alias: stt
 openrouter transcribe --url https://example.com/call.mp3 -m elevenlabs/scribe-v2 --diarize
 openrouter transcribe ./talk.mp3 -m elevenlabs/scribe-v2 --keyterms OpenRouter,BYOK --timestamps word
@@ -345,7 +347,9 @@ openrouter guardrails update <id> --no-allow-provisional-providers   # exclude u
 openrouter guardrails assign-key <id> <key-hash>      # up to 500 hashes per call
 openrouter guardrails assignments --members --workspace <uuid>   # org keys list every workspace otherwise
 
-# Typed policies (budget | model-availability | moderation); --workspace is required,
+# Typed policies (budget | model-availability | moderation | capacity = per-minute rate limits,
+# org-scoped management key); --default --move-existing on create moves the old default's assignments;
+# --workspace is required,
 # --account works on workspace-wide policies instead
 openrouter guardrails policies list --type budget --workspace <uuid>
 openrouter guardrails policies list --account

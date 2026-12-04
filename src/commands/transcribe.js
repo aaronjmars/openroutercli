@@ -8,14 +8,17 @@ import {
   MEDIA_FIELD_OPTIONS,
 } from "../args.js";
 import { api } from "../api.js";
-import { isJsonMode, outln, printJSON } from "../output.js";
+import { c, isJsonMode, outln, printJSON, printResult, table } from "../output.js";
 
 const HELP = `Usage: openrouter transcribe <audio-file> [options]
        openrouter transcribe --url <https://...> [options]
+       openrouter transcribe models [<author>/<slug>]
 
 Transcribe speech to text (POST /audio/transcriptions). The audio file is
 uploaded as multipart form data (max 25 MB), or fetched by the provider
-from --url.
+from --url. \`transcribe models\` lists speech-to-text models (no key needed);
+with a model id it shows its formats, timestamp, diarize and keyterm support
+and providers. To transcribe a file named "models", pass it with -f.
 
 Options:
   -m, --model <id>       Transcription model id (required)
@@ -78,7 +81,80 @@ function speakerTurns(data) {
   return turns;
 }
 
+function sttParams(m) {
+  const out = (m.output_modalities || []).find((o) => o.type === "transcription") || {};
+  return out.supported_parameters || {};
+}
+
+function paramValues(p) {
+  if (!p) return [];
+  if (Array.isArray(p.values)) return p.values;
+  if (p.items && Array.isArray(p.items.values)) return p.items.values;
+  return [];
+}
+
+function paramShown(p) {
+  const vals = paramValues(p);
+  if (vals.length) return vals.join(", ");
+  if (p.type === "array" && p.max_items) return `list (up to ${p.max_items})`;
+  return p.type || "supported";
+}
+
+async function transcribeModels(argv) {
+  const { values, positionals } = parseArgs(argv, {});
+  if (values.help) {
+    process.stdout.write(HELP);
+    return 0;
+  }
+  const auth = authFromValues(values);
+  if (!positionals[0]) {
+    const data = await api("GET", "/audio/transcriptions/models", { auth, requireAuth: false });
+    printResult(data, () => {
+      table(data.data || [], [
+        { label: "id", value: (m) => m.id },
+        { label: "formats", value: (m) => paramValues(sttParams(m).response_format).join(",") },
+        {
+          label: "timestamps",
+          value: (m) => paramValues(sttParams(m).timestamp_granularities).join(","),
+        },
+        { label: "diarize", value: (m) => (sttParams(m).diarize ? "yes" : "") },
+        { label: "providers", value: (m) => (m.endpoints || []).length },
+        { label: "name", value: (m) => m.name || "" },
+      ]);
+    });
+    return 0;
+  }
+  const target = positionals[0];
+  const slash = target.indexOf("/");
+  if (slash === -1) throw new Error("Expected <author>/<slug>");
+  const author = encodeURIComponent(target.slice(0, slash));
+  const slug = encodeURIComponent(target.slice(slash + 1));
+  const data = await api("GET", `/audio/transcriptions/models/${author}/${slug}`, {
+    auth,
+    requireAuth: false,
+  });
+  printResult(data, () => {
+    const m = data.data || data;
+    outln(`${c.bold("id:")} ${m.id}`);
+    if (m.name) outln(`${c.bold("name:")} ${m.name}`);
+    if (m.description) outln(`${c.bold("description:")} ${m.description}`);
+    for (const [name, p] of Object.entries(sttParams(m))) {
+      outln(`${c.bold(`${name}:`)} ${paramShown(p)}`);
+    }
+    const eps = m.endpoints || [];
+    if (eps.length) {
+      outln(c.bold("providers:"));
+      table(eps, [
+        { label: "provider", value: (e) => e.provider_name || "" },
+        { label: "slug", value: (e) => e.provider_slug || "" },
+      ]);
+    }
+  });
+  return 0;
+}
+
 export async function transcribeCommand(argv) {
+  if (argv[0] === "models") return transcribeModels(argv.slice(1));
   const { values, positionals } = parseArgs(argv, {
     model: { type: "string", short: "m" },
     file: { type: "string", short: "f" },

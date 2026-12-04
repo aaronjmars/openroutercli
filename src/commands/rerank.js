@@ -10,11 +10,12 @@ import {
 } from "../args.js";
 import { api } from "../api.js";
 import { mediaUrl } from "../media.js";
-import { c, outln, printResult } from "../output.js";
+import { c, outln, pricePerMillion, printResult, table } from "../output.js";
 
 const HELP = `Usage: openrouter rerank --model <id> --query <q> [doc...] [options]
+       openrouter rerank models
 
-Rerank documents against a query.
+Rerank documents against a query, or list rerank models (no key needed).
 
 Options:
   -m, --model <id>      Reranking model (required)
@@ -36,7 +37,30 @@ async function readDocsFromStdin() {
     .filter(Boolean);
 }
 
+async function rerankModels(argv) {
+  const { values } = parseArgs(argv, {});
+  if (values.help) {
+    process.stdout.write(HELP);
+    return 0;
+  }
+  const data = await api("GET", "/rerank/models", {
+    auth: authFromValues(values),
+    requireAuth: false,
+  });
+  printResult(data, () => {
+    table(data.data || [], [
+      { label: "id", value: (m) => m.id },
+      { label: "context", value: (m) => m.context_length ?? "" },
+      { label: "$/request", value: (m) => (m.pricing || {}).request ?? "" },
+      { label: "$/M tokens", value: (m) => pricePerMillion((m.pricing || {}).prompt) },
+      { label: "name", value: (m) => m.name || "" },
+    ]);
+  });
+  return 0;
+}
+
 export async function rerankCommand(argv) {
+  if (argv[0] === "models") return rerankModels(argv.slice(1));
   const { values, positionals } = parseArgs(argv, {
     model: { type: "string", short: "m" },
     query: { type: "string" },
