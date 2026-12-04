@@ -13,8 +13,7 @@ Subcommands:
   get <id>                        Status, request counts and usage
   wait <id> [options]             Poll until the batch reaches a final status
   results <id> [-o out.jsonl]     Write the per-request results as JSONL
-  cancel <id>                     Ask the provider to stop a running batch (route dropped
-                                  from the OpenRouter API in Nov 2026: may 404)
+  cancel <id>                     Ask the provider to stop a running batch
   delete <id>                     Delete a finished batch and its stored data
 
 list options:
@@ -413,7 +412,7 @@ export async function batchesCommand(argv) {
       }
       if (err instanceof APIError && err.status === 404) {
         throw new APIError(
-          `${err.message}\nEither the batch id is wrong (check: openrouter batches get ${id}) or the route is gone: OpenRouter dropped POST /batches/{id}/cancel from its API in Nov 2026. Let the batch finish, then: openrouter batches delete ${id}`,
+          `${err.message}\nNo such batch: check the id with openrouter batches list`,
           err,
         );
       }

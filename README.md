@@ -77,7 +77,7 @@ and run `openrouter login --management`.
 | **Interactive REPL** | `openrouter chat -i` - slash commands `/model <id>`, `/reset`, `/exit`. History preserved per session. |
 | **Multi-format inference** | `chat` (OpenAI), `messages` (Anthropic), `responses` (OpenAI Responses) - same auth, same flags, same JSON contract. |
 | **Batches** | `batches {create,list,get,wait,results,cancel,delete}` - send a JSONL file of chat / responses / messages / embeddings requests as one async job at about half price. |
-| **Embeddings + rerank + speech + video** | `embed` (text or images), `rerank`, `speech` (tone instructions, multi-speaker turns, voice references; `speech models` lists TTS models with their voices), `transcribe` (URL input, speaker labels, key terms, context prompt, word timestamps), `video {create,wait,download}` (resolution, first/last frame, references, audio, extend) - async video jobs poll-until-done with `video wait <jobId>`, which shows the job's stage and percent done. |
+| **Embeddings + rerank + speech + video** | `embed` (text or images), `rerank` (`rerank models` lists them), `speech` (tone instructions, multi-speaker turns, voice references; `speech models` lists TTS models with their voices), `transcribe` (`transcribe models` lists STT models with timestamp and diarize support; URL input, speaker labels, key terms, context prompt, word timestamps), `video {create,wait,download}` (resolution, first/last frame, references, audio, extend) - async video jobs poll-until-done with `video wait <jobId>`, which shows the job's stage and percent done. |
 | **Model discovery with detail** | `models list` (filter, sort by price/context, live p50 latency/throughput columns via `--sort latency\|throughput` with `--max-latency`/`--min-throughput` thresholds, `--endpoints` by API path served, `--min-<name>-index`/`--max-<name>-index` Artificial Analysis score bounds), `models show <id>` (full pricing breakdown - prompt, completion, cache r/w, reasoning, image, web search), `models endpoints <id> --sort throughput\|latency\|prompt\|completion\|uptime --best` for choosing the right provider variant. |
 | **Benchmarks + rankings** | `benchmarks`, `classifications`, and `datasets {apps,daily,session-cost}` expose OpenRouter's current public benchmark and usage datasets. |
 | **Management analytics** | `analytics meta` discovers fields; `analytics query` runs metrics/dimensions/time-range queries with a management key. |
@@ -139,7 +139,7 @@ openrouter image "put a hat here" -m openai/gpt-image-2.6-flare --image ./cat.pn
 openrouter batches create --endpoint chat -m openai/gpt-4o-mini --file reqs.jsonl --callback-url https://example.com/webhook
 openrouter batches wait <id> && openrouter batches results <id> -o out.jsonl
 openrouter batches create --endpoint chat -m google/gemini-3.8-flash --input gs://bucket/reqs.jsonl   # input in your own storage (allowlisted Vertex BYOK only)
-openrouter batches cancel <id>   # stop a running batch (cancellation is enabled per org; OpenRouter dropped the route in Nov 2026, so it may 404)
+openrouter batches cancel <id>   # stop a running batch (cancellation is enabled per org)
 
 # Discovery
 openrouter models --filter claude --sort prompt
@@ -209,16 +209,18 @@ Endpoint coverage map:
 | `POST /responses` | `openrouter responses` |
 | `POST /embeddings` / `GET /embeddings/models` | `openrouter embed [models]` |
 | `POST /rerank` | `openrouter rerank` |
+| `GET /rerank/models` | `openrouter rerank models` |
 | `POST /audio/speech`, `GET /audio/speech/models[/{author}/{slug}]` | `openrouter speech`, `openrouter tts`, `openrouter speech models [author/slug]` |
 | `POST /videos`, `GET /videos/{id}`, `GET /videos/{id}/content`, `GET /videos/models` | `openrouter video {create,get,wait,download,models}` |
 | `GET /generation`, `GET /generation/content`, `POST /generation/feedback` | `openrouter generation [--content]`, `openrouter generation feedback` |
 | `GET/POST/DELETE /batches[/{id}]`, `GET /batches/{id}/results` (paged), `POST /batches/{id}/cancel` | `openrouter batches {list,create,get,wait,results,cancel,delete}` |
 | `GET /tools`, `GET /tools/{name}` | `openrouter tools {list,get}` |
 | `POST /audio/transcriptions` | `openrouter transcribe`, `openrouter stt` |
+| `GET /audio/transcriptions/models[/{author}/{slug}]` | `openrouter transcribe models [id]` |
 | `POST /images`, `GET /images/models` | `openrouter image [models]` |
 | `GET/POST/PATCH/DELETE /keys[/{hash}]` | `openrouter keys {list,get,create,update,delete}` |
 | `GET/POST/PATCH/DELETE /guardrails[/{id}]` + assignments | `openrouter guardrails ...` |
-| `GET/POST/PUT/DELETE /guardrails/policies/{budget,model-availability,moderation,account}[/{id}]` + `assignments/{api-keys,members}` | `openrouter guardrails policies ...` |
+| `GET/POST/PUT/DELETE /guardrails/policies/{budget,model-availability,moderation,capacity,account}[/{id}]` + `assignments/{api-keys,members}` | `openrouter guardrails policies ...` |
 | `GET/POST/PATCH/DELETE /workspaces[/{id}]` + members + budgets | `openrouter workspaces ...` |
 | `GET/POST/PATCH/DELETE /observability/destinations[/{id}]` | `openrouter observability ...` |
 | `GET/POST/PATCH/DELETE /byok[/{id}]` | `openrouter byok ...` |

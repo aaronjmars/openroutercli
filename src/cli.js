@@ -106,9 +106,9 @@ Inference:
   messages [prompt...]   Anthropic-compatible /messages endpoint
   responses [prompt...]  OpenAI-compatible /responses endpoint
   embed [text...]        Embeddings
-  rerank --query --doc   Reranking
+  rerank --query --doc   Reranking (rerank models: list them)
   speech [text...]       Text to speech (audio out); "speech models" lists TTS models
-  transcribe <file>      Speech to text (audio in). Alias: stt
+  transcribe <file>      Speech to text (audio in; transcribe models: list them). Alias: stt
   video <sub>            Video generation jobs (create / get / wait / download / models)
   image <sub>            Image generation (create / models / endpoints). Alias: images
   batches <sub>          Async batch jobs at ~half price (list / create / get / wait /
