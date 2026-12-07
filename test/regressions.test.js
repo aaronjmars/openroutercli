@@ -251,3 +251,76 @@ test("piped stdin drops a leading UTF-8 BOM", async () => {
   assert.equal(await muted(() => requestCommand(["POST", "/test", "--body", "-"])), 0);
   assert.deepEqual(sent, { text: "hi" });
 });
+
+test("speech --separate-tracks sends one audio ref and saves each track", async () => {
+  const { speechCommand } = await import("../src/commands/speech.js");
+  const { readFile, mkdtemp } = await import("node:fs/promises");
+  const dir = await mkdtemp(join(tmpdir(), "or-tracks-"));
+  setStdinChunks([]);
+  let sent;
+  globalThis.fetch = async (_url, init) => {
+    sent = JSON.parse(init.body);
+    return new Response(
+      JSON.stringify({
+        tracks: [
+          { type: "speaker", description: "speech", media_type: "audio/mpeg", audio: "aGk=" },
+          { type: "bgm", description: "music", media_type: "audio/mpeg", url: "https://x/u" },
+        ],
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  };
+  const sink = {};
+  await muted(
+    () =>
+      speechCommand([
+        "speech in one track",
+        "-m",
+        "test/tts",
+        "--ref",
+        "https://example.com/a.mp3",
+        "--separate-tracks",
+        "-o",
+        join(dir, "clip.mp3"),
+      ]),
+    sink,
+  );
+  assert.equal(sent.separate_tracks, true);
+  assert.equal(sent.input_references.length, 1);
+  assert.equal((await readFile(join(dir, "clip-1-speaker.mp3"))).toString(), "hi");
+  assert.match(sink.stdout, /https:\/\/x\/u/);
+
+  await assert.rejects(
+    muted(() => speechCommand(["split", "-m", "test/tts", "--separate-tracks"])),
+    /exactly one --ref/,
+  );
+});
+
+test("keys --tag builds key/value tags and --clear-tags sends an empty list", async () => {
+  const { keysCommand, parseTags } = await import("../src/commands/keys.js");
+  assert.deepEqual(parseTags(["team:billing,beta", "env:a:b"]), [
+    { key: "team", value: "billing" },
+    { key: "beta" },
+    { key: "env", value: "a:b" },
+  ]);
+  assert.throws(() => parseTags(["a,b,c,d,e,f"]), /at most 5/);
+  const prev = process.env.OPENROUTER_MANAGEMENT_KEY;
+  process.env.OPENROUTER_MANAGEMENT_KEY = "fake-mgmt-key";
+  try {
+    let sent;
+    globalThis.fetch = async (url, init) => {
+      sent = { url: String(url), body: init.body && JSON.parse(init.body) };
+      return new Response('{"data":[]}', {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    };
+    await muted(() => keysCommand(["update", "abc", "--clear-tags"]));
+    assert.deepEqual(sent.body.tags, []);
+    await muted(() => keysCommand(["list", "--tag", "team:billing"]));
+    assert.match(sent.url, /tag=team%3Abilling/);
+  } finally {
+    if (prev === undefined) delete process.env.OPENROUTER_MANAGEMENT_KEY;
+    else process.env.OPENROUTER_MANAGEMENT_KEY = prev;
+  }
+});

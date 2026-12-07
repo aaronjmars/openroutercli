@@ -10,6 +10,7 @@ import {
 } from "../args.js";
 import { api } from "../api.js";
 import { mediaKind, mediaUrl } from "../media.js";
+import { writeFile } from "node:fs/promises";
 import { c, info, outln, printResult, table, writeBinaryOutput } from "../output.js";
 
 const HELP = `Usage: openrouter speech [text...] [options]
@@ -37,6 +38,12 @@ Options:
                        JSON with a signed download url, expires_at, media_type; the
                        url is a bearer link valid up to 24h). Falls back to bytes
                        under zero data retention.
+      --separate-tracks  Split one existing clip (a single --ref audio) into
+                       tracks (speaker, sfx, bgm) instead of speaking; the text
+                       says how to split ("speech in one track, music in one").
+                       Writes <out stem>-<n>-<type>.<ext> per track (default
+                       stem: track) and prints the track list. Only models with
+                       separate_tracks in \`speech models <id>\`.
   -o, --out <file>     Output audio file (default: out.<format>, or stdout if -)
       --provider <json|@file>  Routing and provider options, e.g.
                        '{"zdr":true,"options":{"elevenlabs":{"stability":0.5}}}'
@@ -122,6 +129,40 @@ async function speechModels(argv) {
   return 0;
 }
 
+const TRACK_EXT = {
+  "audio/mpeg": "mp3",
+  "audio/mp3": "mp3",
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+};
+
+// separate_tracks answers {tracks: [{type, description, media_type, audio | url}]}:
+// save each base64 track to its own file and print the list with file paths.
+async function saveTracks(data, out) {
+  const stem = out ? out.replace(/\.[^./]+$/, "") : "track";
+  const tracks = [];
+  for (const [i, t] of (data.tracks || []).entries()) {
+    if (!t.audio) {
+      tracks.push(t);
+      continue;
+    }
+    const mime = String(t.media_type || "").split(";")[0];
+    const file = `${stem}-${i + 1}-${t.type || "track"}.${TRACK_EXT[mime] || (mime.includes("pcm") ? "pcm" : "bin")}`;
+    const bytes = Buffer.from(t.audio, "base64");
+    await writeFile(file, bytes);
+    const { audio, ...rest } = t;
+    tracks.push({ ...rest, file, bytes: bytes.length });
+  }
+  const result = { ...data, tracks };
+  printResult(result, () => {
+    table(tracks, [
+      { label: "type", value: (t) => t.type || "" },
+      { label: "file", value: (t) => t.file || t.url || "" },
+      { label: "description", value: (t) => t.description || "" },
+    ]);
+  });
+}
+
 export async function speechCommand(argv) {
   if (argv[0] === "models") return speechModels(argv.slice(1));
   const { values, positionals } = parseArgs(argv, {
@@ -134,6 +175,7 @@ export async function speechCommand(argv) {
     format: { type: "string" },
     speed: { type: "string" },
     delivery: { type: "string" },
+    "separate-tracks": { type: "boolean" },
     out: { type: "string", short: "o" },
     provider: { type: "string" },
     extra: { type: "string" },
@@ -173,6 +215,17 @@ export async function speechCommand(argv) {
   if (values.ref?.length) {
     body.input_references = await referenceParts(values.ref, values["ref-text"] || []);
   }
+  if (values["separate-tracks"]) {
+    const refs = body.input_references || [];
+    if (refs.length !== 1 || refs[0].type !== "input_audio") {
+      throw new Error("--separate-tracks needs exactly one --ref audio clip (and no --ref-text)");
+    }
+    if (values.turns || values.voice)
+      throw new Error("--separate-tracks takes no --turns or --voice");
+    if (values.out === "-")
+      throw new Error("--separate-tracks writes one file per track; -o - is not supported");
+    body.separate_tracks = true;
+  }
   if (values.speed) body.speed = numberOption(values.speed, "--speed");
   if (values.delivery) {
     if (!["stream", "url"].includes(values.delivery)) {
@@ -191,7 +244,9 @@ export async function speechCommand(argv) {
   });
   // output_delivery=url answers JSON; stream (and the ZDR fallback) answers audio bytes.
   if ((res.headers.get("content-type") || "").includes("application/json")) {
-    printResult(await res.json());
+    const data = await res.json();
+    if (Array.isArray(data?.tracks)) await saveTracks(data, values.out);
+    else printResult(data);
     return 0;
   }
   const bytes = new Uint8Array(await res.arrayBuffer());

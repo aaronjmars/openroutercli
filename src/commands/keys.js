@@ -19,6 +19,8 @@ list options:
   --include-expired      Include expired keys (hidden by default)
   --workspace <uuid>     Keys in this workspace (default: the default workspace)
   --creator <user_id>    Only keys created by this user
+  --tag <key[:value]>    Only keys with this tag (team = any value,
+                         team:billing = that value; case-insensitive)
 
 create options:
   --limit <usd>          Spending limit
@@ -32,6 +34,8 @@ create options:
   --external-user <id>   Partner end-user id to attribute the key to
   --external-api-key <k> Partner-supplied key (32+ chars) tied to that user;
                          needs --external-user
+  --tag <key[:value]>    Tag the key; repeatable or comma-separated, at most 5
+                         (team:billing, beta)
   --extra <json|@file>   Extra body fields, merged last
 
 update options:
@@ -41,6 +45,9 @@ update options:
   --workspace <uuid>     Move the key to this workspace
   --include-byok / --no-include-byok
   --disabled / --enabled
+  --tag <key[:value]>    Replace the key's tags with this set (repeatable,
+                         at most 5)
+  --clear-tags           Remove all tags
   --extra <json|@file>   Extra body fields, merged last
 
   The expiry is set at create time only; the API cannot change it later.
@@ -54,6 +61,28 @@ async function mergeExtra(body, values) {
     throw new Error("--extra must be a JSON object");
   }
   return { ...body, ...extra };
+}
+
+// --tag team:billing --tag beta (or "team:billing,beta") -> [{key, value}, {key}].
+// The value may itself hold ':', so only the first one splits.
+export function parseTags(values) {
+  const tags = (values || []).flatMap((v) =>
+    v
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean)
+      .map((t) => {
+        const i = t.indexOf(":");
+        if (i === 0) throw new Error(`--tag needs a key: ${t}`);
+        return i < 0 ? { key: t } : { key: t.slice(0, i), value: t.slice(i + 1) };
+      }),
+  );
+  if (tags.length > 5) throw new Error("--tag: at most 5 tags per key");
+  return tags;
+}
+
+function tagList(k) {
+  return (k.tags || []).map((t) => (t.value ? `${t.key}:${t.value}` : t.key)).join(", ");
 }
 
 export async function keysCommand(argv) {
@@ -76,6 +105,7 @@ export async function keysCommand(argv) {
       "include-expired": { type: "boolean" },
       workspace: { type: "string" },
       creator: { type: "string" },
+      tag: { type: "string" },
     });
     const query = {};
     if (values.offset) query.offset = values.offset;
@@ -83,6 +113,7 @@ export async function keysCommand(argv) {
     if (values["include-expired"]) query.include_expired = "true";
     if (values.workspace) query.workspace_id = values.workspace;
     if (values.creator) query.creator_user_id = values.creator;
+    if (values.tag) query.tag = values.tag;
     const data = await api("GET", "/keys", {
       auth: authFromValues(values),
       requiresManagement: true,
@@ -96,6 +127,7 @@ export async function keysCommand(argv) {
         { label: "usage", value: (k) => k.usage ?? "" },
         { label: "limit", value: (k) => k.limit ?? "" },
         { label: "disabled", value: (k) => (k.disabled ? "yes" : "") },
+        { label: "tags", value: tagList },
         { label: "expires", value: (k) => k.expires_at || "" },
         { label: "last used", value: (k) => k.last_used_at || "" },
       ]);
@@ -125,6 +157,7 @@ export async function keysCommand(argv) {
       creator: { type: "string" },
       "external-user": { type: "string" },
       "external-api-key": { type: "string" },
+      tag: { type: "string", multiple: true },
       extra: { type: "string" },
     });
     const name = positionals[0];
@@ -144,6 +177,7 @@ export async function keysCommand(argv) {
       body.external = { user: values["external-user"] };
       if (values["external-api-key"]) body.external.api_key = values["external-api-key"];
     }
+    if (values.tag) body.tags = parseTags(values.tag);
     const data = await api("POST", "/keys", {
       auth: authFromValues(values),
       requiresManagement: true,
@@ -170,6 +204,8 @@ export async function keysCommand(argv) {
       "no-include-byok": { type: "boolean" },
       disabled: { type: "boolean" },
       enabled: { type: "boolean" },
+      tag: { type: "string", multiple: true },
+      "clear-tags": { type: "boolean" },
       extra: { type: "string" },
     });
     if (!positionals[0]) throw new Error("hash required");
@@ -189,6 +225,9 @@ export async function keysCommand(argv) {
     if (values["no-include-byok"]) body.include_byok_in_limit = false;
     if (values.disabled) body.disabled = true;
     if (values.enabled) body.disabled = false;
+    if (values.tag && values["clear-tags"]) throw new Error("use --tag or --clear-tags, not both");
+    if (values.tag) body.tags = parseTags(values.tag);
+    if (values["clear-tags"]) body.tags = [];
     const data = await api("PATCH", `/keys/${encodeURIComponent(positionals[0])}`, {
       auth: authFromValues(values),
       requiresManagement: true,

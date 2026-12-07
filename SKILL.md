@@ -218,6 +218,8 @@ openrouter speech "Welcome back" -m openai/gpt-4o-mini-tts --voice alloy --instr
 openrouter speech -m google/gemini-2.5-flash-preview-tts --turns @dialogue.json   # [{text, voice}]
 openrouter speech "Hi" -m <cloning-model> --ref ./sample.wav --ref-text "words in the sample"
 openrouter speech "Hello" -m elevenlabs/eleven-v4 --voice <voice> --delivery url --json   # signed download url, valid up to 24h
+openrouter speech "speech in one track, music in one track" -m <model> --ref ./clip.mp3 --separate-tracks -o clip.mp3
+#   splits an existing clip into tracks (speaker, sfx, bgm): writes clip-1-speaker.mp3 ...; models with separate_tracks in `speech models <id>`
 
 # Speech to text: file or URL, speaker labels, key terms, word timestamps
 openrouter transcribe models [author/slug]                          # STT models: formats, timestamps, diarize
@@ -275,6 +277,7 @@ openrouter benchmarks --task-type coding --max-results 20   # also cyber, legal,
 openrouter classifications --window 7d
 openrouter datasets daily --period week --category programming
 openrouter analytics meta
+openrouter analytics query --metrics total_usage --dimensions api_key_tag --tag-key team --start 2026-12-01T00:00:00Z --end 2026-12-07T00:00:00Z   # spend per team tag
 openrouter decisions --model typesafe/jev-1.13 --state '...' --questions @questions.json   # alias: systemone
 openrouter decisions --model <vision-decider> --state '...' --image ./chart.png --questions @q.json
 openrouter decisions --model typesafe/jev-1.14 --state '... image: logo' --assets '{"logo":"./logo.png"}' --questions @q.json
@@ -323,6 +326,9 @@ completes (the CLI retries a 404 once). Ids must look like `gen-...`.
 ```bash
 openrouter keys list                     # expired keys hidden; --include-expired shows them
 openrouter keys list --creator <user_id>  # only keys that org member created
+openrouter keys list --tag team:billing   # only keys with that tag (`team` = any value)
+openrouter keys create "agent key" --tag team:billing --tag beta   # up to 5 key[:value] tags
+openrouter keys update <hash> --tag team:growth   # replaces all tags; --clear-tags removes them
 openrouter keys create "agent key" --limit 25 --limit-reset monthly --expires-at 2026-12-31T00:00:00Z
 openrouter keys get <hash>
 openrouter keys update <hash> --name "renamed" --limit 50
