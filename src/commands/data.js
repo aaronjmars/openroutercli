@@ -272,6 +272,8 @@ Subcommands:
 query options:
   --metrics <name>        Required; repeat or pass comma-separated values
   --dimensions <name>     Repeat or pass comma-separated values
+  --tag-key <key>         With --dimensions api_key_tag: group by this tag key
+                          (keys without it are left out)
   --filter <json>         Filter object; repeatable or use @file.json
   --granularity <name> --group-limit <n> --limit <n>
   --start <iso> --end <iso>
@@ -323,6 +325,7 @@ export async function analyticsCommand(argv) {
       "order-by": { type: "string" },
       "classifier-dimensions": { type: "string" },
       "classifier-filters": { type: "string" },
+      "tag-key": { type: "string" },
       body: { type: "string" },
     });
     let body = values.body ? await loadJson(values.body, "--body") : {};
@@ -332,6 +335,7 @@ export async function analyticsCommand(argv) {
       body.metrics = metrics;
       const dimensions = splitValues(values.dimensions);
       if (dimensions.length) body.dimensions = dimensions;
+      if (values["tag-key"]) body.api_key_tag_key = values["tag-key"];
       if (values.filter)
         body.filters = await Promise.all(values.filter.map((v) => loadJson(v, "--filter")));
       if (values.granularity) body.granularity = values.granularity;
