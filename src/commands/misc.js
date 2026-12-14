@@ -4,6 +4,8 @@ import {
   numberOption,
   PAGINATION_OPTIONS,
   paginationQuery,
+  loadTagPolicy,
+  TAG_POLICY_HELP,
 } from "../args.js";
 import { api, APIError } from "../api.js";
 import { outln, printResult, table } from "../output.js";
@@ -29,36 +31,41 @@ async function orgOnly(promise) {
 async function orgSettingsCommand(argv) {
   const { values } = parseArgs(argv, {
     "filtered-catalog": { type: "string" },
+    "tag-policy": { type: "string" },
   });
   if (values.help) {
     process.stdout.write(
-      "Usage: openrouter org settings [--filtered-catalog true|false]\n\n" +
+      "Usage: openrouter org settings [--filtered-catalog true|false] [--tag-policy <json|@file>]\n\n" +
         "Show organization settings, or change them. Organization accounts only;\n" +
         "requires a management key.\n\n" +
         "Options:\n" +
         "  --filtered-catalog <bool>  When true, GET /models with an org API key returns\n" +
         "                             only the models that key can use (the models user\n" +
-        "                             catalog), and the dashboard shows the same list.\n",
+        "                             catalog), and the dashboard shows the same list.\n" +
+        TAG_POLICY_HELP,
     );
     return 0;
   }
   const opts = { auth: authFromValues(values), requiresManagement: true };
   let data;
+  const body = {};
   if (values["filtered-catalog"] !== undefined) {
     const v = values["filtered-catalog"].toLowerCase();
     if (v !== "true" && v !== "false") throw new Error("--filtered-catalog must be true or false");
-    data = await orgOnly(
-      api("PATCH", "/organization/settings", {
-        ...opts,
-        body: { is_filtered_model_catalog_enabled: v === "true" },
-      }),
-    );
+    body.is_filtered_model_catalog_enabled = v === "true";
+  }
+  const policy = await loadTagPolicy(values["tag-policy"]);
+  if (policy) body.api_key_tag_policy = policy;
+  if (Object.keys(body).length) {
+    data = await orgOnly(api("PATCH", "/organization/settings", { ...opts, body }));
   } else {
     data = await orgOnly(api("GET", "/organization/settings", opts));
   }
   printResult(data, () => {
     const d = data.data || data;
-    for (const [k, v] of Object.entries(d)) outln(`${k}: ${v}`);
+    for (const [k, v] of Object.entries(d)) {
+      outln(`${k}: ${v && typeof v === "object" ? JSON.stringify(v) : v}`);
+    }
   });
   return 0;
 }

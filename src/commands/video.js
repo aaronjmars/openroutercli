@@ -47,6 +47,10 @@ create options:
       --ref <url|path> Reference asset (repeatable). Type comes from the extension
                        or a prefix: image:<src>, audio:<src>, video:<src>
       --extend <jobId> Edit or extend a completed job (previous_job_id)
+      --task <t>       generate | edit | extend. edit transforms the video:<src>
+                       --ref, extend continues it (or --extend's job); only
+                       models listing it in supported_tasks take edit/extend
+      --quality <q>    low (fast) | high, on models with supported_qualities
       --callback-url <url>  HTTPS webhook called when the job finishes
       --provider <json|@file>
       --extra <json|@file>  Extra fields merged into the body (last)
@@ -127,6 +131,8 @@ export async function videoCommand(argv) {
       "last-frame": { type: "string" },
       ref: { type: "string", multiple: true },
       extend: { type: "string" },
+      task: { type: "string" },
+      quality: { type: "string" },
       "callback-url": { type: "string" },
       provider: { type: "string" },
       extra: { type: "string" },
@@ -163,6 +169,13 @@ export async function videoCommand(argv) {
       for (const ref of values.ref) body.input_references.push(await referencePart(ref));
     }
     if (values.extend) body.previous_job_id = values.extend;
+    if (values.task) {
+      if (!["generate", "edit", "extend"].includes(values.task)) {
+        throw new Error("--task must be generate, edit or extend");
+      }
+      body.task = values.task;
+    }
+    if (values.quality) body.quality = values.quality;
     if (values["callback-url"]) body.callback_url = values["callback-url"];
     if (values.provider) body.provider = await loadJson(values.provider, "--provider");
     await applyRequestFields(body, values);

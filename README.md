@@ -211,6 +211,7 @@ Endpoint coverage map:
 | `POST /rerank` | `openrouter rerank` |
 | `GET /rerank/models` | `openrouter rerank models` |
 | `POST /audio/speech`, `GET /audio/speech/models[/{author}/{slug}]` | `openrouter speech`, `openrouter tts`, `openrouter speech models [author/slug]` |
+| `POST /audio/speech/jobs`, `GET /audio/speech/jobs/{jobId}` | `openrouter speech --async`, `openrouter speech job <id> [--wait]` |
 | `POST /videos`, `GET /videos/{id}`, `GET /videos/{id}/content`, `GET /videos/models` | `openrouter video {create,get,wait,download,models}` |
 | `GET /generation`, `GET /generation/content`, `POST /generation/feedback` | `openrouter generation [--content]`, `openrouter generation feedback` |
 | `GET/POST/DELETE /batches[/{id}]`, `GET /batches/{id}/results` (paged), `POST /batches/{id}/cancel` | `openrouter batches {list,create,get,wait,results,cancel,delete}` |
@@ -218,7 +219,9 @@ Endpoint coverage map:
 | `POST /audio/transcriptions` | `openrouter transcribe`, `openrouter stt` |
 | `GET /audio/transcriptions/models[/{author}/{slug}]` | `openrouter transcribe models [id]` |
 | `POST /images`, `GET /images/models` | `openrouter image [models]` |
+| `POST /images/jobs`, `GET /images/jobs/{jobId}` | `openrouter image --async`, `openrouter image job <id> [--wait]` |
 | `GET/POST/PATCH/DELETE /keys[/{hash}]` | `openrouter keys {list,get,create,update,delete}` |
+| `GET/POST/PATCH/DELETE /api-key-tags[/{key}]` | `openrouter keys tags {list,get,create,update,delete}` |
 | `GET/POST/PATCH/DELETE /guardrails[/{id}]` + assignments | `openrouter guardrails ...` |
 | `GET/POST/PUT/DELETE /guardrails/policies/{budget,model-availability,moderation,capacity,account}[/{id}]` + `assignments/{api-keys,members}` | `openrouter guardrails policies ...` |
 | `GET/POST/PATCH/DELETE /workspaces[/{id}]` + members + budgets | `openrouter workspaces ...` |
@@ -229,7 +232,7 @@ Endpoint coverage map:
 | `POST /api/alpha/extractions` | `openrouter extract` / `openrouter extractions` |
 | `GET /containers/{id}/files[/{file}]` + content/promote | `openrouter containers ...` |
 | `GET /organization/members` | `openrouter org members` |
-| `GET/PATCH /organization/settings` | `openrouter org settings` |
+| `GET/PATCH /organization/settings` | `openrouter org settings [--filtered-catalog] [--tag-policy]` |
 | anything else | `openrouter request <METHOD> <path>` |
 
 ## Configuration

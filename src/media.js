@@ -1,4 +1,9 @@
 // Media inputs: local paths become base64 data URLs; URLs pass through.
+// Also the poller for async media jobs (image and speech).
+
+import { api } from "./api.js";
+import { authFromValues, numberOption } from "./args.js";
+import { info } from "./output.js";
 
 const MIME = {
   png: "image/png",
@@ -42,3 +47,34 @@ export async function mediaUrl(value) {
   const mime = MIME[extOf(value)] || "application/octet-stream";
   return `data:${mime};base64,${buf.toString("base64")}`;
 }
+
+// GET <path> once, or with --wait until completed/failed. Shared by image and speech jobs.
+export async function jobCommand(path, values, print) {
+  const get = () => api("GET", path, { auth: authFromValues(values) });
+  if (!values.wait) {
+    const data = await get();
+    print(data);
+    return data.status === "failed" ? 4 : 0;
+  }
+  const interval = (numberOption(values.interval, "--interval") ?? 5) * 1000;
+  const timeout = (numberOption(values.timeout, "--timeout") ?? 600) * 1000;
+  if (interval <= 0) throw new Error("--interval must be greater than 0");
+  if (timeout <= 0) throw new Error("--timeout must be greater than 0");
+  const start = Date.now();
+  while (true) {
+    const data = await get();
+    info(`status: ${data.status}`);
+    if (data.status === "completed" || data.status === "failed") {
+      print(data);
+      return data.status === "failed" ? 4 : 0;
+    }
+    if (Date.now() - start > timeout) throw new Error("timeout waiting for job");
+    await new Promise((r) => setTimeout(r, interval));
+  }
+}
+
+export const JOB_OPTIONS = {
+  wait: { type: "boolean" },
+  interval: { type: "string" },
+  timeout: { type: "string" },
+};

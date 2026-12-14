@@ -9,12 +9,13 @@ import {
   MEDIA_FIELD_OPTIONS,
 } from "../args.js";
 import { api } from "../api.js";
-import { mediaKind, mediaUrl } from "../media.js";
+import { mediaKind, mediaUrl, jobCommand, JOB_OPTIONS } from "../media.js";
 import { writeFile } from "node:fs/promises";
 import { c, info, outln, printResult, table, writeBinaryOutput } from "../output.js";
 
 const HELP = `Usage: openrouter speech [text...] [options]
        openrouter speech models [<author>/<slug>]
+       openrouter speech job <jobId> [--wait] [--interval s] [--timeout s]
 
 Generate speech audio from text. Reads text from arguments or stdin.
 \`speech models\` lists text-to-speech models (no key needed); with a model id
@@ -38,6 +39,10 @@ Options:
                        JSON with a signed download url, expires_at, media_type; the
                        url is a bearer link valid up to 24h). Falls back to bytes
                        under zero data retention.
+      --async          Submit a job (POST /audio/speech/jobs) and print its id;
+                       read it with "speech job <id> --wait" (signed url once
+                       completed; a management key sees status only). Refused
+                       under zero data retention
       --separate-tracks  Split one existing clip (a single --ref audio) into
                        tracks (speaker, sfx, bgm) instead of speaking; the text
                        says how to split ("speech in one track, music in one").
@@ -163,8 +168,35 @@ async function saveTracks(data, out) {
   });
 }
 
+function printSpeechJob(data) {
+  printResult(data, () => {
+    outln(`${c.bold("job:")} ${data.id}`);
+    outln(`${c.bold("status:")} ${data.status}`);
+    if (data.polling_url) outln(`${c.bold("poll:")} ${data.polling_url}`);
+    if (data.error) outln(`${c.bold("error:")} ${data.error}`);
+    if (data.media_type) outln(`${c.bold("media type:")} ${data.media_type}`);
+    if (data.url) outln(`${c.bold("url:")} ${data.url}`);
+    if (data.expires_at != null) {
+      const when = new Date(Number(data.expires_at) * 1000);
+      const shown = Number.isNaN(when.getTime()) ? data.expires_at : when.toISOString();
+      outln(`${c.bold("expires:")} ${shown}`);
+    }
+    if (data.usage) outln(`${c.bold("usage:")} ${JSON.stringify(data.usage)}`);
+  });
+}
+
 export async function speechCommand(argv) {
   if (argv[0] === "models") return speechModels(argv.slice(1));
+  if (argv[0] === "job") {
+    const { values, positionals } = parseArgs(argv.slice(1), JOB_OPTIONS);
+    if (values.help) {
+      process.stdout.write(HELP);
+      return 0;
+    }
+    if (!positionals[0]) throw new Error("jobId required");
+    const path = `/audio/speech/jobs/${encodeURIComponent(positionals[0])}`;
+    return jobCommand(path, values, printSpeechJob);
+  }
   const { values, positionals } = parseArgs(argv, {
     model: { type: "string", short: "m" },
     voice: { type: "string" },
@@ -176,6 +208,7 @@ export async function speechCommand(argv) {
     speed: { type: "string" },
     delivery: { type: "string" },
     "separate-tracks": { type: "boolean" },
+    async: { type: "boolean" },
     out: { type: "string", short: "o" },
     provider: { type: "string" },
     extra: { type: "string" },
@@ -236,6 +269,15 @@ export async function speechCommand(argv) {
   if (values.provider) body.provider = await loadJson(values.provider, "--provider");
   await applyRequestFields(body, values);
   if (values.extra) Object.assign(body, await loadJson(values.extra, "--extra"));
+
+  if (values.async) {
+    if (values.delivery === "stream") throw new Error("--async always delivers a signed url");
+    delete body.output_delivery;
+    const job = await api("POST", "/audio/speech/jobs", { auth: authFromValues(values), body });
+    printSpeechJob(job);
+    info(`next: openrouter speech job ${job.id} --wait`);
+    return 0;
+  }
 
   const res = await api("POST", "/audio/speech", {
     auth: authFromValues(values),

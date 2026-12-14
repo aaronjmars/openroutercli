@@ -8,8 +8,9 @@ import {
   MEDIA_FIELD_HELP,
 } from "../args.js";
 import { api } from "../api.js";
-import { mediaUrl } from "../media.js";
+import { mediaUrl, jobCommand, JOB_OPTIONS } from "../media.js";
 import {
+  c,
   info,
   isJsonMode,
   outln,
@@ -23,8 +24,15 @@ const HELP = `Usage: openrouter image <subcommand> [options]
 
 Subcommands:
   create [prompt...]              Generate image(s) (default)
+  job <jobId> [--wait]            Status of an --async job, its signed URLs once
+                                  completed (--wait polls until it ends)
   models                          List image-generation models
   endpoints <author>/<slug>       List provider variants for a model
+
+job options:
+      --wait             Poll until completed or failed (exit 4 on failed)
+      --interval <s>     Seconds between polls (default: 5)
+      --timeout <s>      Give up after this many seconds (default: 600)
 
 create options:
   -m, --model <id>       Image model id (required)
@@ -50,12 +58,32 @@ create options:
       --response-format <f> b64_json (default, saved to files) | url (signed
                          OpenRouter-hosted URL, valid up to 24h, printed)
       --seed <n>
+      --async            Submit a job (POST /images/jobs) and print its id;
+                         read it with "image job <id> --wait". Outputs are
+                         signed URLs; refused with stream or zero data retention
       --provider <json|@file>
       --extra <json|@file> Extra fields merged into the body (last)
 ${MEDIA_FIELD_HELP}  -o, --out <file>       Output file (prefix when generating multiple)
 `;
 
-const KNOWN_SUBCOMMANDS = new Set(["create", "generate", "models", "endpoints"]);
+function printImageJob(data) {
+  printResult(data, () => {
+    outln(`${c.bold("job:")} ${data.id}`);
+    outln(`${c.bold("status:")} ${data.status}`);
+    if (data.generation_id) outln(`${c.bold("generation:")} ${data.generation_id}`);
+    if (data.polling_url) outln(`${c.bold("poll:")} ${data.polling_url}`);
+    if (data.error) outln(`${c.bold("error:")} ${data.error}`);
+    for (const [i, url] of (data.urls || []).entries()) outln(`${c.bold(`url[${i}]:`)} ${url}`);
+    if (data.expires_at != null) {
+      const when = new Date(Number(data.expires_at) * 1000);
+      const shown = Number.isNaN(when.getTime()) ? data.expires_at : when.toISOString();
+      outln(`${c.bold("expires:")} ${shown}`);
+    }
+    if (data.usage) outln(`${c.bold("usage:")} ${JSON.stringify(data.usage)}`);
+  });
+}
+
+const KNOWN_SUBCOMMANDS = new Set(["create", "generate", "job", "models", "endpoints"]);
 
 export async function imageCommand(argv) {
   const sub = argv[0] && KNOWN_SUBCOMMANDS.has(argv[0]) ? argv[0] : null;
@@ -86,6 +114,12 @@ export async function imageCommand(argv) {
       ]);
     });
     return 0;
+  }
+
+  if (sub === "job") {
+    const { values, positionals } = parseArgs(rest, JOB_OPTIONS);
+    if (!positionals[0]) throw new Error("jobId required");
+    return jobCommand(`/images/jobs/${encodeURIComponent(positionals[0])}`, values, printImageJob);
   }
 
   if (sub === "endpoints") {
@@ -135,6 +169,7 @@ export async function imageCommand(argv) {
     background: { type: "string" },
     "response-format": { type: "string" },
     seed: { type: "string" },
+    async: { type: "boolean" },
     provider: { type: "string" },
     extra: { type: "string" },
     out: { type: "string", short: "o" },
@@ -177,6 +212,17 @@ export async function imageCommand(argv) {
   if (values.provider) body.provider = await loadJson(values.provider, "--provider");
   await applyRequestFields(body, values);
   if (values.extra) Object.assign(body, await loadJson(values.extra, "--extra"));
+
+  if (values.async) {
+    if (values["response-format"] === "b64_json") {
+      throw new Error("--async always delivers signed URLs; drop --response-format b64_json");
+    }
+    delete body.response_format;
+    const job = await api("POST", "/images/jobs", { auth: authFromValues(values), body });
+    printImageJob(job);
+    if (!isJsonMode()) info(`next: openrouter image job ${job.id} --wait`);
+    return 0;
+  }
 
   const data = await api("POST", "/images", { auth: authFromValues(values), body });
 
