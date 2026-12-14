@@ -45,7 +45,11 @@ Options:
       --tool <json|@file>  Anthropic-shaped tool definition (repeatable).
                            Add "defer_loading": true to load a tool on demand
       --tool-choice <v>    auto | any | none | <tool name>
-${SERVER_TOOL_HELP}      --provider <json|@file>  Provider routing (order, only, sort, ...;
+${SERVER_TOOL_HELP}      --mcp-server <json|@file>  Remote MCP server whose tools the model can
+                           call (repeatable), e.g. {"type":"url","name":"docs",
+                           "url":"https://.../mcp"}; OpenRouter runs the calls.
+                           Needs --deferred-tools (ignored without it)
+      --provider <json|@file>  Provider routing (order, only, sort, ...;
                            options: per-provider passthrough keyed by slug)
       --plugins <json|@file>   Plugins array (ids: auto-router, moderation, web,
                            web-fetch, file-parser, response-healing,
@@ -193,6 +197,7 @@ export async function messagesCommand(argv) {
     extra: { type: "string" },
     tool: { type: "string", multiple: true },
     "tool-choice": { type: "string" },
+    "mcp-server": { type: "string", multiple: true },
     stream: { type: "boolean" },
     "no-stream": { type: "boolean" },
     raw: { type: "boolean" },
@@ -234,6 +239,17 @@ export async function messagesCommand(argv) {
       for (const t of values.tool) body.tools.push(await loadJson(t, "--tool"));
     }
     await applyToolExtras(body, values);
+    if (values["mcp-server"]?.length) {
+      if (!body.deferred_tools) throw new Error("--mcp-server needs --deferred-tools");
+      body.mcp_servers = [];
+      for (const m of values["mcp-server"]) {
+        const server = await loadJson(m, "--mcp-server");
+        if (!server || typeof server !== "object" || Array.isArray(server) || !server.name) {
+          throw new Error('--mcp-server must be a JSON object with "name" (and "url")');
+        }
+        body.mcp_servers.push({ type: "url", ...server });
+      }
+    }
     if (values["tool-choice"]) {
       const v = values["tool-choice"];
       body.tool_choice = ["auto", "any", "none"].includes(v)

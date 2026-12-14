@@ -12,6 +12,18 @@ Subcommands:
   create <name> [options]         Create a key
   update <hash> [options]         Update a key
   delete <hash>                   Delete a key
+  tags list                       Organization tag keys, locks and approved values
+  tags get <key>                  One tag key
+  tags create <key> [options]     Define a tag key (409 if it exists)
+  tags update <key> [options]     Change its lock or approved values
+  tags delete <key>               Delete it: also strips it from every API key
+                                  and from required tag keys
+
+tags create / update options (organization management key):
+  --value <v>            Approved value; repeatable or comma-separated, at most
+                         100 (replaces the stored list as a whole)
+  --clear-values         update: remove every approved value
+  --lock / --unlock      Members may use only an approved value (org-wide)
 
 list options:
   --offset <n>           Pagination offset
@@ -85,6 +97,99 @@ function tagList(k) {
   return (k.tags || []).map((t) => (t.value ? `${t.key}:${t.value}` : t.key)).join(", ");
 }
 
+const TAG_OPTIONS = {
+  value: { type: "string", multiple: true },
+  "clear-values": { type: "boolean" },
+  lock: { type: "boolean" },
+  unlock: { type: "boolean" },
+};
+
+function tagBody(values) {
+  const body = {};
+  if (values.value && values["clear-values"])
+    throw new Error("use --value or --clear-values, not both");
+  if (values.lock && values.unlock) throw new Error("use --lock or --unlock, not both");
+  if (values.value) {
+    body.allowed_values = values.value.flatMap((v) =>
+      v
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean),
+    );
+    if (body.allowed_values.length > 100) throw new Error("--value: at most 100 values");
+  }
+  if (values["clear-values"]) body.allowed_values = [];
+  if (values.lock) body.is_values_locked = true;
+  if (values.unlock) body.is_values_locked = false;
+  return body;
+}
+
+function printTag(data) {
+  printResult(data, () => {
+    const t = data.data || data;
+    outln(`${c.bold("key:")} ${t.key}`);
+    outln(`${c.bold("locked:")} ${t.is_values_locked ? "yes" : "no"}`);
+    outln(`${c.bold("values:")} ${(t.allowed_values || []).join(", ") || "(any)"}`);
+  });
+}
+
+// /api-key-tags: organization-wide tag key definitions (management key).
+async function tagsCommand(argv) {
+  const sub = argv[0];
+  const rest = argv.slice(1);
+  const opts = (values) => ({ auth: authFromValues(values), requiresManagement: true });
+  const keyPath = (k) => `/api-key-tags/${encodeURIComponent(k)}`;
+
+  if (sub === "list") {
+    const { values } = parseArgs(rest, {});
+    const data = await api("GET", "/api-key-tags", opts(values));
+    printResult(data, () => {
+      table(data.data || [], [
+        { label: "key", value: (t) => t.key },
+        { label: "locked", value: (t) => (t.is_values_locked ? "yes" : "") },
+        { label: "values", value: (t) => (t.allowed_values || []).join(", ") },
+      ]);
+    });
+    return 0;
+  }
+  if (sub === "get") {
+    const { values, positionals } = parseArgs(rest, {});
+    if (!positionals[0]) throw new Error("tag key required");
+    printTag(await api("GET", keyPath(positionals[0]), opts(values)));
+    return 0;
+  }
+  if (sub === "create") {
+    const { values, positionals } = parseArgs(rest, TAG_OPTIONS);
+    if (!positionals[0]) throw new Error("tag key required");
+    if (values["clear-values"]) throw new Error("--clear-values is for update");
+    const body = { key: positionals[0], ...tagBody(values) };
+    printTag(await api("POST", "/api-key-tags", { ...opts(values), body }));
+    return 0;
+  }
+  if (sub === "update") {
+    const { values, positionals } = parseArgs(rest, TAG_OPTIONS);
+    if (!positionals[0]) throw new Error("tag key required");
+    const body = tagBody(values);
+    if (!Object.keys(body).length) {
+      throw new Error("nothing to update: pass --value, --clear-values, --lock or --unlock");
+    }
+    printTag(await api("PATCH", keyPath(positionals[0]), { ...opts(values), body }));
+    return 0;
+  }
+  if (sub === "delete") {
+    const { values, positionals } = parseArgs(rest, {});
+    if (!positionals[0]) throw new Error("tag key required");
+    const data = await api("DELETE", keyPath(positionals[0]), opts(values));
+    printResult(data, () =>
+      outln(`deleted (removed from ${data.removed_from_key_count ?? 0} keys)`),
+    );
+    return 0;
+  }
+  throw new Error(
+    `Unknown keys tags subcommand: ${sub || "(none)"} (list | get | create | update | delete)`,
+  );
+}
+
 export async function keysCommand(argv) {
   const sub = argv[0];
   const rest = argv.slice(1);
@@ -97,6 +202,8 @@ export async function keysCommand(argv) {
     process.stdout.write(HELP);
     return 0;
   }
+
+  if (sub === "tags") return tagsCommand(rest);
 
   if (sub === "list") {
     const { values } = parseArgs(rest, {

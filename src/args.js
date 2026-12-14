@@ -126,3 +126,27 @@ export const MEDIA_FIELD_OPTIONS = Object.fromEntries(
   Object.entries(REQUEST_FIELD_OPTIONS).filter(([name]) => name !== "service-tier"),
 );
 export const MEDIA_FIELD_HELP = REQUEST_FIELD_HELP.replace(/^.*--service-tier.*\n/m, "");
+
+// --tag-policy: the API key tag policy of an organization or workspace. The API
+// replaces it as a whole, so every field must be sent.
+const TAG_POLICY_FIELDS = [
+  "is_tags_required_on_new_keys",
+  "required_tag_keys",
+  "is_admin_defined_keys_only",
+];
+export const TAG_POLICY_HELP = `  --tag-policy <json|@file>        API key tag rules, replaced as a whole:
+                                   {"is_tags_required_on_new_keys":true,
+                                   "required_tag_keys":["team"],
+                                   "is_admin_defined_keys_only":false}
+`;
+export async function loadTagPolicy(value) {
+  const policy = await loadJson(value, "--tag-policy");
+  if (policy === undefined) return undefined;
+  if (!policy || typeof policy !== "object" || Array.isArray(policy)) {
+    throw new Error("--tag-policy must be a JSON object");
+  }
+  const missing = TAG_POLICY_FIELDS.filter((f) => !(f in policy));
+  if (missing.length)
+    throw new Error(`--tag-policy needs every field; missing: ${missing.join(", ")}`);
+  return policy;
+}

@@ -150,6 +150,9 @@ openrouter chat "what day is it?" -m openai/gpt-4o-mini --server-tool 'datetime=
 # Load big tool sets lazily: mark tools deferred, let the router search them
 openrouter chat "..." -m openai/gpt-4o-mini --tool @tools.json --defer-loading \
   --deferred-tools '{"protocol":"v1","search":{"type":"bm25","max_results":5}}'
+# messages: remote MCP servers OpenRouter calls for the model (needs --deferred-tools)
+openrouter messages "..." -m anthropic/claude-sonnet-4.5 --deferred-tools '{"protocol":"v1","profile":"universal"}' \
+  --mcp-server '{"name":"docs","url":"https://example.com/mcp"}'
 
 # Legacy web plugin (deprecated upstream, still works); engine + domain filters
 openrouter chat "latest on X" -m openai/gpt-4o-mini --web --web-engine exa --web-domains reuters.com,apnews.com
@@ -217,6 +220,7 @@ openrouter speech "Hello there" -m elevenlabs/eleven-v4 --voice <voice> -o out.m
 openrouter speech "Welcome back" -m openai/gpt-4o-mini-tts --voice alloy --instructions "warm, slow"
 openrouter speech -m google/gemini-2.5-flash-preview-tts --turns @dialogue.json   # [{text, voice}]
 openrouter speech "Hi" -m <cloning-model> --ref ./sample.wav --ref-text "words in the sample"
+openrouter speech "Hello" -m elevenlabs/eleven-v4 --voice <voice> --async   # job; then: speech job <id> --wait
 openrouter speech "Hello" -m elevenlabs/eleven-v4 --voice <voice> --delivery url --json   # signed download url, valid up to 24h
 openrouter speech "speech in one track, music in one track" -m <model> --ref ./clip.mp3 --separate-tracks -o clip.mp3
 #   splits an existing clip into tracks (speaker, sfx, bgm): writes clip-1-speaker.mp3 ...; models with separate_tracks in `speech models <id>`
@@ -230,6 +234,8 @@ openrouter transcribe ./standup.m4a -m openai/gpt-4o-transcribe --prompt "Team s
 
 # Image generation (writes image-0.png, ...): tier or exact size, reference images
 openrouter image "a red bike on a beach" -m google/gemini-2.5-flash-image -o bike.png
+# Async job: returns at once, outputs come back as signed URLs (treat them as secrets)
+openrouter image "a red bike" -m <image-model> --async && openrouter image job <jobId> --wait
 openrouter image "a red bike" -m google/gemini-2.5-flash-image --response-format url   # signed hosted URL (24h) instead of a file
 openrouter image "same bike, at night" -m google/gemini-2.5-flash-image --image ./bike.png --resolution 2K
 # Animated GIF (2-64 frames, 20-2000 ms each) and a markup overlay guiding an edit (openai/gpt-image-2.6-*)
@@ -241,6 +247,8 @@ openrouter video create "a sunset over mountains" -m google/veo-3 --resolution 1
 openrouter video create "she turns and smiles" -m <video-model> --first-frame ./start.png --ref ./style.png
 openrouter video wait <jobId> && openrouter video download <jobId> -o out.mp4
 openrouter video create "keep going" -m <video-model> --extend <jobId>
+openrouter video create "make it night" -m <video-model> --ref video:./clip.mp4 --task edit   # edit | extend | generate (supported_tasks)
+openrouter video create "a fox" -m <video-model> --quality low    # low = fast, on models with supported_qualities
 ```
 
 ### Discovery & pricing
@@ -329,6 +337,9 @@ openrouter keys list --creator <user_id>  # only keys that org member created
 openrouter keys list --tag team:billing   # only keys with that tag (`team` = any value)
 openrouter keys create "agent key" --tag team:billing --tag beta   # up to 5 key[:value] tags
 openrouter keys update <hash> --tag team:growth   # replaces all tags; --clear-tags removes them
+openrouter keys tags list                          # org tag keys, locks, approved values (org management key)
+openrouter keys tags create team --value billing,growth --lock   # members may use only these values
+openrouter keys tags delete team                   # also strips the tag from every key
 openrouter keys create "agent key" --limit 25 --limit-reset monthly --expires-at 2026-12-31T00:00:00Z
 openrouter keys get <hash>
 openrouter keys update <hash> --name "renamed" --limit 50
@@ -385,6 +396,8 @@ openrouter observability create "langfuse" --type langfuse --config @langfuse.js
 
 openrouter org members                               # org accounts only
 openrouter org settings --filtered-catalog true      # /models shows only models the key can use
+openrouter org settings --tag-policy '{"is_tags_required_on_new_keys":true,"required_tag_keys":["team"],"is_admin_defined_keys_only":true}'
+#   same --tag-policy on `workspaces update <id>`; replaced as a whole
 ```
 
 ### BYOK provider integrations (management key required)

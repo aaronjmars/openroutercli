@@ -4,6 +4,8 @@ import {
   numberOption,
   PAGINATION_OPTIONS,
   paginationQuery,
+  loadTagPolicy,
+  TAG_POLICY_HELP,
 } from "../args.js";
 import { api, APIError } from "../api.js";
 import { c, outln, printResult, table } from "../output.js";
@@ -49,7 +51,7 @@ create / update options:
   --io-logging-rate <0-1>          I/O logging sampling rate (0.0001-1)
   --io-logging-keys <csv>          Only log these API key ids ("" clears)
   --data-discount-logging / --no-data-discount-logging
-`;
+${TAG_POLICY_HELP}`;
 
 const INTERVALS = ["daily", "weekly", "monthly", "lifetime"];
 
@@ -68,6 +70,7 @@ const COMMON = {
   "io-logging-keys": { type: "string" },
   "data-discount-logging": { type: "boolean" },
   "no-data-discount-logging": { type: "boolean" },
+  "tag-policy": { type: "string" },
 };
 
 function csv(value) {
@@ -303,6 +306,8 @@ export async function workspacesCommand(argv) {
     if (!positionals[0]) throw new Error("id|slug required");
     const body = buildBody(values);
     if (values.name) body.name = values.name;
+    const policy = await loadTagPolicy(values["tag-policy"]);
+    if (policy) body.api_key_tag_policy = policy;
     const data = await api("PATCH", `/workspaces/${encodeURIComponent(positionals[0])}`, {
       auth: authFromValues(values),
       requiresManagement: true,
