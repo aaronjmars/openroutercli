@@ -42,6 +42,9 @@ Options:
       --thinking-display <d>  summarized | omitted | updates (adaptive/budget)
       --effort <e>         low | medium | high | xhigh | max (output_config.effort)
       --speed <s>          fast | standard (fast = premium pricing)
+      --compaction <v>     summarize | <json|@file>: also return a signed summary
+                           of the conversation to replay later, e.g.
+                           {"type":"summarize","instructions":"keep file paths"}
       --tool <json|@file>  Anthropic-shaped tool definition (repeatable).
                            Add "defer_loading": true to load a tool on demand
       --tool-choice <v>    auto | any | none | <tool name>
@@ -190,6 +193,7 @@ export async function messagesCommand(argv) {
     "thinking-display": { type: "string" },
     effort: { type: "string" },
     speed: { type: "string" },
+    compaction: { type: "string" },
     models: { type: "string" },
     provider: { type: "string" },
     plugins: { type: "string" },
@@ -229,6 +233,12 @@ export async function messagesCommand(argv) {
     if (thinking) body.thinking = thinking;
     if (values.effort) body.output_config = { effort: values.effort };
     if (values.speed) body.speed = values.speed;
+    if (values.compaction) {
+      body.compaction =
+        values.compaction === "summarize"
+          ? { type: "summarize" }
+          : await loadJson(values.compaction, "--compaction");
+    }
     if (values.models) body.models = csv(values.models);
     if (values.provider) body.provider = await loadJson(values.provider, "--provider");
     const plugins = await buildPlugins(values);

@@ -27,6 +27,7 @@ const PERFORMANCE_PATH = "/api/frontend/v1/rankings/performance";
 const AA_INDEXES = [
   "intelligence",
   "coding",
+  "coding-agent",
   "agentic",
   "cyber",
   "decision",
@@ -185,10 +186,11 @@ Options for list:
   --zdr                      Only models with ZDR endpoints
   --min-<name>-index <n>     Artificial Analysis index score bounds (0-100;
   --max-<name>-index <n>     unscored models are excluded). <name>:
-                             intelligence|coding|agentic|cyber|decision|
+                             intelligence|coding-agent|agentic|cyber|decision|
                              economics|engineering|finance-and-accounting|
                              healthcare-and-medical|legal|multilingual|
-                             openness|strategy-and-ops
+                             openness|strategy-and-ops (coding: retired by
+                             Artificial Analysis, matches no model)
   --min-tool-success-rate <n>, --max-tool-success-rate <n>
   --min-age-days <n>, --max-age-days <n>
   --endpoints <csv>          Only models served on every listed API path, e.g.
@@ -199,7 +201,9 @@ Options for list:
                              pricing-low-to-high|pricing-high-to-low|
                              context-high-to-low|throughput-high-to-low|
                              latency-low-to-high|intelligence-high-to-low|
-                             coding-high-to-low|agentic-high-to-low
+                             coding-agent-high-to-low|agentic-high-to-low|
+                             <index>-high-to-low (any --min-<name>-index name)|
+                             design-arena-elo-high-to-low
   --filter <substr>          Local substring filter on id/name
   --free                     Only :free models
   --sort <field>             Local sort: id|name|context|prompt|completion|latency|throughput
@@ -623,7 +627,7 @@ export async function modelsCommand(argv) {
           "                             pricing-low-to-high|pricing-high-to-low|\n" +
           "                             context-high-to-low|throughput-high-to-low|\n" +
           "                             latency-low-to-high|intelligence-high-to-low|\n" +
-          "                             coding-high-to-low|agentic-high-to-low|\n" +
+          "                             coding-agent-high-to-low|agentic-high-to-low|\n" +
           "                             design-arena-elo-high-to-low\n" +
           "  --sort <sort>              Alias for --order\n" +
           "  --limit <n>                Max rows (1-1000). Omit limit and offset for all\n" +

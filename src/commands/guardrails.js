@@ -44,6 +44,10 @@ create / update options:
   --reset-interval <p>      daily | weekly | monthly | null
   --enforce-zdr / --no-zdr  ZDR for every provider (deprecated API field)
   --zdr-providers <csv>     Enforce ZDR only for: anthropic,openai,google,xai,other
+  --verified-zdr / --no-verified-zdr
+                            enforce_verified_zdr: only ZDR endpoints whose provider
+                            independently verified zero retention (can only tighten
+                            the account setting)
   --allowed-models <csv>
   --ignored-models <csv>
   --allowed-providers <csv>
@@ -171,6 +175,7 @@ async function buildBody(values) {
     ["allow_safety_retention_other", "allow-safety-retention-other"],
     ["enforce_first_party_harness_models", "harness-models"],
     ["allow_provisional_providers", "allow-provisional-providers"],
+    ["enforce_verified_zdr", "verified-zdr"],
   ];
   for (const [field, flag] of toggles) {
     const v = toggle(values, flag, `no-${flag}`);
@@ -218,6 +223,8 @@ const COMMON_FIELDS = {
   "no-harness-models": { type: "boolean" },
   "allow-provisional-providers": { type: "boolean" },
   "no-allow-provisional-providers": { type: "boolean" },
+  "verified-zdr": { type: "boolean" },
+  "no-verified-zdr": { type: "boolean" },
   extra: { type: "string" },
 };
 

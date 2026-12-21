@@ -12,6 +12,8 @@ Subcommands:
   upload <path> [options]    Upload a file (multipart)
   download <id> [-o file]    Download file content
   delete <id>                Delete a file
+  usage                      Bytes stored vs the storage cap (cap shared by all
+                             workspaces; workspace = files + session storage)
 
 Every subcommand takes:
   --workspace <id>  Workspace UUID (defaults to the key's default workspace)
@@ -146,6 +148,23 @@ export async function filesCommand(argv) {
       query: scopeQuery(values),
     });
     printResult(data, () => outln("deleted"));
+    return 0;
+  }
+
+  if (sub === "usage") {
+    const { values } = parseArgs(rest, { workspace: { type: "string" } });
+    const query = values.workspace ? { workspace_id: values.workspace } : undefined;
+    const data = await api("GET", "/files/usage", { auth: authFromValues(values), query });
+    printResult(data, () => {
+      const d = data.data || data;
+      const w = d.workspace || {};
+      outln(`used: ${d.used_bytes ?? "?"} bytes of ${d.limit_bytes ?? "no cap"}`);
+      if (w.workspace_id) {
+        outln(
+          `workspace ${w.workspace_id}: files ${w.file_bytes ?? 0} bytes, sessions ${w.session_bytes ?? 0} bytes`,
+        );
+      }
+    });
     return 0;
   }
 

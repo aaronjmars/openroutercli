@@ -134,6 +134,7 @@ openrouter chat "What's new today?" -m openai/gpt-4o-mini --server-tool web_sear
 # Images: animated GIF output and markup-guided edits (gpt-image-2.6)
 openrouter image "a spinning coin" -m openai/gpt-image-2.6-flare --format gif --frames 8 --frame-ms 100 -o coin.gif
 openrouter image "put a hat here" -m openai/gpt-image-2.6-flare --image ./cat.png --markup ./circle.png
+openrouter image "now make it red" -m openai/gpt-image-2.6-flare --image ./hat.png --edit-details @edit.json
 
 # Batches at about half price
 openrouter batches create --endpoint chat -m openai/gpt-4o-mini --file reqs.jsonl --callback-url https://example.com/webhook
@@ -160,7 +161,7 @@ openrouter activity --date 2026-04-28 --api-key-hash <hash>
 
 # Management (provisioning key required)
 openrouter keys create "agent-key" --limit 25 --limit-reset monthly
-openrouter guardrails create "no-paid-models" --allowed-providers "" --enforce-zdr
+openrouter guardrails create "no-paid-models" --allowed-providers "" --enforce-zdr --verified-zdr
 openrouter guardrails update <id> --harness-models   # harness clients see only first-party models
 openrouter guardrails policies create "daily-10" --type budget --workspace <uuid> \
   --config '{"limit_usd":10,"reset_interval":"daily","include_byok_in_budgets":false}'
