@@ -197,6 +197,7 @@ openrouter chat -i -m openrouter/auto
 
 # Anthropic-format and OpenAI Responses API are also available
 openrouter messages "..." -m anthropic/claude-sonnet-4.5 --thinking-budget 2000
+openrouter messages "..." -m anthropic/claude-sonnet-4.5 --compaction summarize   # also returns a signed conversation summary to replay later
 openrouter messages "..." -m anthropic/claude-sonnet-4.5 --thinking adaptive --effort high --speed fast
 openrouter messages "..." -m anthropic/claude-sonnet-4.5 --provider '{"order":["Anthropic"]}' --plugins @plugins.json
 openrouter responses "..." -m openai/gpt-4o-mini --stop "END,STOP" --store --include reasoning.encrypted_content
@@ -241,6 +242,7 @@ openrouter image "same bike, at night" -m google/gemini-2.5-flash-image --image 
 # Animated GIF (2-64 frames, 20-2000 ms each) and a markup overlay guiding an edit (openai/gpt-image-2.6-*)
 openrouter image "a spinning coin" -m openai/gpt-image-2.6-flare --format gif --frames 8 --frame-ms 100 -o coin.gif
 openrouter image "put a hat here" -m openai/gpt-image-2.6-flare --image ./cat.png --markup ./circle.png
+openrouter image "now make it red" -m openai/gpt-image-2.6-flare --image ./hat.png --edit-details @edit.json   # continue an edit (data[].image_edit_details)
 
 # Video jobs: frames, references, audio, extend
 openrouter video create "a sunset over mountains" -m google/veo-3 --resolution 1080p --audio
@@ -262,7 +264,8 @@ openrouter models --sort latency --max-latency 300      # live p50 latency/throu
 openrouter models --sort throughput --min-throughput 200
 openrouter models --order newest                        # newest first, adds a created column
 openrouter models --min-cyber-index 50 --max-price 2    # Artificial Analysis index bounds (0-100):
-                                                        # intelligence, coding, agentic, cyber, decision, legal, ...
+                                                        # intelligence, coding-agent, agentic, cyber, decision, legal, ...
+openrouter models --min-coding-agent-index 40 --order coding-agent-high-to-low   # AA Coding Agent Index (the old coding index is retired)
 openrouter models --free                                # only :free models
 openrouter models --input-modalities image              # image-INPUT (vision) models
 openrouter models --output-modalities image             # image-OUTPUT models
@@ -356,6 +359,7 @@ response - capture it then.
 ```bash
 openrouter guardrails list
 openrouter guardrails create "no-paid-models" --allowed-providers "" --enforce-zdr
+openrouter guardrails update <id> --verified-zdr       # only ZDR endpoints with independently verified zero retention
 openrouter guardrails update <id> --limit-usd 10 --reset-interval daily --include-byok
 openrouter guardrails update <id> --regions europe --builtin-filters email:redact,secrets:block --no-paid-training
 openrouter guardrails update <id> --allow-safety-retention-openai --allow-safety-retention-google --no-allow-safety-retention-other
@@ -425,6 +429,7 @@ openrouter files upload ./report.pdf [--workspace <uuid>] [--provider openai|ant
 openrouter files list
 openrouter files download <file_id> -o report.pdf
 openrouter files delete <file_id>
+openrouter files usage [--workspace <uuid>]   # bytes stored vs the storage cap
 
 # Presets - saved config profiles. Invoke via @preset/<slug> as a model.
 openrouter presets list [--offset N] [--limit N] [--workspace <uuid>]   # --workspace works on every presets subcommand

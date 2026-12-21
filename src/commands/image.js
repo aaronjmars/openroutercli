@@ -53,6 +53,10 @@ create options:
       --frame-ms <ms>    Display time per frame, 20-2000 ms (gif only)
       --markup <url|path> Transparent PNG overlay (arrows, circles) the size of
                          the first --image, guiding where an edit applies
+      --edit-details <json|@file> image_edit_details from a previous answer
+                         (data[].image_edit_details), sent back with that image
+                         as the first --image to keep editing it (OpenAI
+                         gpt-image, Gemini; other providers ignore it)
       --compression <n>  0-100, webp/jpeg only
       --background <b>   auto | transparent | opaque
       --response-format <f> b64_json (default, saved to files) | url (signed
@@ -165,6 +169,7 @@ export async function imageCommand(argv) {
     frames: { type: "string" },
     "frame-ms": { type: "string" },
     markup: { type: "string" },
+    "edit-details": { type: "string" },
     compression: { type: "string" },
     background: { type: "string" },
     "response-format": { type: "string" },
@@ -198,6 +203,12 @@ export async function imageCommand(argv) {
   if (values.markup) {
     if (!body.input_references) throw new Error("--markup needs at least one --image to edit");
     body.markup = { type: "image_url", image_url: { url: await mediaUrl(values.markup) } };
+  }
+  if (values["edit-details"]) {
+    if (!body.input_references)
+      throw new Error("--edit-details needs the image it belongs to as --image");
+    const details = await loadJson(values["edit-details"], "--edit-details");
+    body.image_edit_details = Array.isArray(details) ? details : [details];
   }
   if (values.compression)
     body.output_compression = numberOption(values.compression, "--compression");
