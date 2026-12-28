@@ -11,6 +11,7 @@ import { videoCommand } from "./commands/video.js";
 import { imageCommand } from "./commands/image.js";
 import { messagesCommand, responsesCommand } from "./commands/messages.js";
 import { generationCommand } from "./commands/generation.js";
+import { feedbackCommand } from "./commands/feedback.js";
 import { keysCommand } from "./commands/keys.js";
 import { byokCommand } from "./commands/byok.js";
 import { filesCommand } from "./commands/files.js";
@@ -61,6 +62,7 @@ const COMMANDS = {
   messages: messagesCommand,
   responses: responsesCommand,
   generation: generationCommand,
+  feedback: feedbackCommand,
   presets: presetsCommand,
   keys: keysCommand,
   byok: byokCommand,
@@ -126,6 +128,8 @@ Discovery:
                                            restore (saved config profiles)
   generation <id> [--content]              Generation metadata or content
   generation feedback <id> --category <c>  Report a problem with a generation
+  feedback --type --impact --summary --details
+                                           Send product feedback to OpenRouter (no key needed)
   tools [list|get]                         Server tools (web_search, web_fetch, datetime...) + engines
   credits                                  Remaining credits
   activity                                 Usage activity (management key)

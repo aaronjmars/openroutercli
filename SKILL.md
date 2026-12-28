@@ -318,6 +318,9 @@ openrouter generation gen-1234567890     # full per-request metadata + cost
 openrouter generation gen-1234567890 --content   # + the input/output content
 openrouter generation feedback gen-1234567890 --category incorrect_response --comment "..."
 
+# Product feedback to the OpenRouter team (outward: only when the user asks; no key needed)
+openrouter feedback --type friction --impact worked_around --summary "..." --details "..." [--anonymous]
+
 # Activity (management key required) - daily aggregates per endpoint
 openrouter activity --date 2026-04-28
 openrouter activity --api-key-hash <hash>

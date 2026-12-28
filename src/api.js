@@ -62,6 +62,7 @@ export async function api(method, path, opts = {}) {
   const authOpts = { ...(opts.auth || {}) };
   if (opts.requiresManagement) authOpts.requiresManagement = true;
   const auth = await resolveAuth(authOpts);
+  if (opts.anonymous) auth.apiKey = undefined;
   if (opts.requireAuth !== false && !auth.apiKey) {
     const msg = opts.requiresManagement
       ? "No API key set. This command needs a management key. Run `openrouter login --management` or set OPENROUTER_MANAGEMENT_KEY."

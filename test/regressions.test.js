@@ -324,3 +324,29 @@ test("keys --tag builds key/value tags and --clear-tags sends an empty list", as
     else process.env.OPENROUTER_MANAGEMENT_KEY = prev;
   }
 });
+
+test("feedback sends the schema fields, and --anonymous sends no key", async () => {
+  const { feedbackCommand } = await import("../src/commands/feedback.js");
+  let sent;
+  globalThis.fetch = async (url, init) => {
+    sent = { url: String(url), headers: init.headers, body: JSON.parse(init.body) };
+    return new Response('{"data":{"success":true,"feedback_item_id":"abc"}}', { status: 200 });
+  };
+  const args = ["--type", "friction", "--impact", "none", "--summary", " No filter ", "--details"];
+  const sink = {};
+  await muted(() => feedbackCommand([...args, "I expected one.", "--other-type", "ui"]), sink);
+  assert.match(sent.url, /\/feedback$/);
+  assert.equal(sent.headers.Authorization, "Bearer fake-test-key");
+  assert.equal(sent.body.summary, "No filter");
+  assert.equal(sent.body.other_type, "ui");
+  assert.match(sent.body.submission_id, /^[0-9a-f-]{36}$/);
+  assert.match(sink.stdout, /abc/);
+
+  await muted(() => feedbackCommand([...args, "x", "--anonymous"]));
+  assert.equal(sent.headers.Authorization, undefined);
+
+  sent = undefined;
+  await assert.rejects(feedbackCommand([...args, "x".repeat(2181)]), /longer than 2180/);
+  await assert.rejects(feedbackCommand(["--type", "rant"]), /Invalid --type/);
+  assert.equal(sent, undefined);
+});
